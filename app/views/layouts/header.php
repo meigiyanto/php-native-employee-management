@@ -1,5 +1,6 @@
 <?php
 $pageTitle = $pageTitle ?? 'Data Karyawan';
+$bodyClass = $bodyClass ?? 'bg-light';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -11,7 +12,7 @@ $pageTitle = $pageTitle ?? 'Data Karyawan';
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/style.css" rel="stylesheet">
 </head>
-<body class="bg-light">
+<body class="<?= e($bodyClass) ?>">
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container-fluid">
             <a class="navbar-brand" href="index.php"><i class="bi bi-people-fill me-2"></i> Employee Management</a>
