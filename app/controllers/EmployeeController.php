@@ -394,6 +394,8 @@ final class EmployeeController
             return;
         }
 
+        $input['employee_code'] = $existing['employee_code'];
+
         try {
             $this->model()->update($id, $input);
             $this->flash('Data karyawan berhasil diperbarui.');
