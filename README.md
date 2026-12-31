@@ -111,7 +111,7 @@ DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_NAME=employee_management
 DB_USERNAME=root
-DB_PASSWORD=
+DB_PASSWORD="change-me"
 ```
 
 Sesuaikan nilai tersebut dengan konfigurasi MariaDB yang digunakan.
@@ -132,11 +132,25 @@ Buka alamat berikut di browser:
 http://127.0.0.1:8000
 ```
 
-5. Login
+5. Buat akun admin pertama
 
-Gunakan akun yang sudah dibuat di tabel **"users"** untuk masuk ke aplikasi.
+Skema database tidak membuat akun pengguna. Buat admin pertama dari
+direktori utama proyek, dengan kata sandi pilihan Anda sendiri:
 
-Pastikan akun memiliki role yang valid, yaitu **"admin"** atau **"hr"**.
+```
+ADMIN_NAME="Nama Admin" ADMIN_EMAIL="admin@contoh.id" \
+ADMIN_PASSWORD="kata-sandi-kuat-anda" php scripts/create-admin.php
+```
+
+Kredensial juga dapat diberikan sebagai argumen:
+`php scripts/create-admin.php "Nama Admin" admin@contoh.id "kata-sandi"`.
+Skrip menolak berjalan tanpa kredensial dan tidak menyimpan kata sandi
+contoh apa pun.
+
+6. Login
+
+Masuk dengan akun admin yang baru dibuat. Akun lain dengan role
+**"admin"** atau **"hr"** dapat dikelola sesudahnya.
 
 ## Struktur Data
 
