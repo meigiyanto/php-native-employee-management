@@ -192,7 +192,9 @@ php scripts/seed-demo.php
 ```
 
 Skrip ini idempoten (baris yang sudah ada dilewati) dan membuat
-12 karyawan contoh beserta dua akun demo:
+12 karyawan contoh beserta dua akun demo. Departemen/jabatan demo
+yang belum ada di database dibuat otomatis; master data yang sudah
+ada tidak diubah:
 
 | Email | Kata sandi | Role |
 |---|---|---|
