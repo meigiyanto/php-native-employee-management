@@ -8,7 +8,7 @@ final class DashboardController
     {
     }
 
-    public function index(): array
+    public function index(): void
     {
         $employees = (int) $this->pdo
             ->query('SELECT COUNT(*) FROM employees')
@@ -44,12 +44,43 @@ final class DashboardController
              LIMIT 5'
         );
 
-        return [
-            'totalEmployees' => $employees,
-            'activeEmployees' => $activeEmployees,
-            'totalDepartments' => $departments,
-            'totalPositions' => $positions,
-            'recentEmployees' => $statement->fetchAll(),
+        $totalEmployees = $employees;
+        $totalDepartments = $departments;
+        $totalPositions = $positions;
+        $recentEmployees = $statement->fetchAll();
+
+        $cards = [
+            [
+                'title' => 'Total Karyawan',
+                'value' => $totalEmployees,
+                'icon' => 'bi-people-fill',
+                'color' => 'primary',
+            ],
+            [
+                'title' => 'Karyawan Aktif',
+                'value' => $activeEmployees,
+                'icon' => 'bi-person-check-fill',
+                'color' => 'success',
+            ],
+            [
+                'title' => 'Departemen',
+                'value' => $totalDepartments,
+                'icon' => 'bi-building',
+                'color' => 'warning',
+            ],
+            [
+                'title' => 'Jabatan',
+                'value' => $totalPositions,
+                'icon' => 'bi-briefcase-fill',
+                'color' => 'info',
+            ],
         ];
+
+        $pageTitle = 'Dashboard';
+        $bodyClass = 'dashboard-page';
+
+        require __DIR__ . '/../views/layouts/header.php';
+        require __DIR__ . '/../views/dashboard/index.php';
+        require __DIR__ . '/../views/layouts/footer.php';
     }
 }
