@@ -26,8 +26,14 @@ Proyek ini dikembangkan sebagai *portfolio web development* dengan fokus pada pe
 - Filter berdasarkan departemen, jabatan, dan status.
 - Pagination tabel karyawan (10 baris per halaman).
 - Penghapusan beberapa karyawan sekaligus.
-- Ekspor data karyawan ke CSV.
+- Ekspor data karyawan ke CSV dengan format yang sama persis
+  dengan format impor, sehingga berkas ekspor bisa diedit lalu
+  diimpor kembali.
 - Impor data karyawan dari CSV dan unduh template impor.
+  Departemen/jabatan yang belum terdaftar membatalkan impor,
+  kecuali opsi "Buat departemen/jabatan yang belum ada"
+  dicentang saat impor; master data baru dibuat dalam transaksi
+  yang sama dan dilaporkan pada pesan hasil.
 
 ### Manajemen Organisasi
 
