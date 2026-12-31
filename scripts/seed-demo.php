@@ -5,8 +5,9 @@ declare(strict_types=1);
  * Seed data demo untuk penggunaan LOKAL saja.
  *
  * Membuat akun demo dan karyawan contoh. Idempoten: baris yang sudah
- * ada dilewati. JANGAN jalankan di produksi — kredensial demo di
- * bawah ini diketahui publik.
+ * ada dilewati, dan departemen/jabatan demo yang belum ada dibuat
+ * (master data yang sudah ada tidak diubah). JANGAN jalankan di
+ * produksi — kredensial demo di bawah ini diketahui publik.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -36,6 +37,21 @@ $demoEmployees = [
     ['EMP-1012', 'Lukman Nulhakim', 'lukman.nulhakim@demo.test', 'Marketing', 'Marketing Staff', 'resigned', 6400000, '2019-10-07'],
 ];
 
+// Tabelnya sendiri harus sudah ada; master data yang kurang dibuat
+// di bawah, tetapi skema tidak dibuat oleh skrip ini.
+foreach (['departments', 'positions', 'employees', 'users'] as $table) {
+    try {
+        $pdo->query("SELECT 1 FROM {$table} LIMIT 0");
+    } catch (PDOException) {
+        fwrite(
+            STDERR,
+            "Seed demo gagal: tabel {$table} belum ada. "
+            . "Impor database/schema.sql dulu.\n"
+        );
+        exit(1);
+    }
+}
+
 $pdo->beginTransaction();
 
 try {
@@ -64,13 +80,66 @@ try {
         echo "Pengguna demo dibuat: {$email} ({$role})\n";
     }
 
-    $positionLookup = $pdo->prepare(
-        'SELECT p.id AS position_id, p.department_id
-         FROM positions p
-         JOIN departments d ON d.id = p.department_id
-         WHERE d.name = :department AND p.name = :position
-         LIMIT 1'
+    // Master data demo yang kurang dibuat di sini, dalam transaksi
+    // yang sama. Pencocokan nama tidak peka huruf besar/kecil dan
+    // spasi tepi; yang sudah ada tidak diubah atau diduplikat.
+    $departmentLookup = $pdo->prepare(
+        'SELECT id FROM departments
+         WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1'
     );
+    $departmentInsert = $pdo->prepare(
+        'INSERT INTO departments (name) VALUES (:name)'
+    );
+    $positionLookup = $pdo->prepare(
+        'SELECT id FROM positions
+         WHERE department_id = :department_id
+           AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1'
+    );
+    $positionInsert = $pdo->prepare(
+        'INSERT INTO positions (department_id, name)
+         VALUES (:department_id, :name)'
+    );
+
+    $masterData = [];
+
+    foreach ($demoEmployees as $row) {
+        $department = trim($row[3]);
+        $position = trim($row[4]);
+        $key = mb_strtolower($department . '|' . $position);
+
+        if (isset($masterData[$key])) {
+            continue;
+        }
+
+        $departmentLookup->execute(['name' => $department]);
+        $departmentId = $departmentLookup->fetchColumn();
+
+        if ($departmentId === false) {
+            $departmentInsert->execute(['name' => $department]);
+            $departmentId = $pdo->lastInsertId();
+            echo "Departemen demo dibuat: {$department}\n";
+        }
+
+        $positionLookup->execute([
+            'department_id' => $departmentId,
+            'name' => $position,
+        ]);
+        $positionId = $positionLookup->fetchColumn();
+
+        if ($positionId === false) {
+            $positionInsert->execute([
+                'department_id' => $departmentId,
+                'name' => $position,
+            ]);
+            $positionId = $pdo->lastInsertId();
+            echo "Jabatan demo dibuat: {$department} / {$position}\n";
+        }
+
+        $masterData[$key] = [
+            'department_id' => (int) $departmentId,
+            'position_id' => (int) $positionId,
+        ];
+    }
     $employeeCheck = $pdo->prepare(
         'SELECT id FROM employees
          WHERE employee_code = :code OR email = :email LIMIT 1'
@@ -95,18 +164,9 @@ try {
             continue;
         }
 
-        $positionLookup->execute([
-            'department' => $department,
-            'position' => $position,
-        ]);
-        $ids = $positionLookup->fetch();
-
-        if (!$ids) {
-            throw new RuntimeException(
-                "Departemen/jabatan demo tidak ditemukan: "
-                . "{$department} / {$position}. Impor database/schema.sql dulu."
-            );
-        }
+        $ids = $masterData[
+            mb_strtolower(trim($department) . '|' . trim($position))
+        ];
 
         $employeeInsert->execute([
             'code' => $code,
