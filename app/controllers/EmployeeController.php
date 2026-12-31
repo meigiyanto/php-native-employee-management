@@ -4,6 +4,22 @@ declare(strict_types=1);
 
 final class EmployeeController
 {
+    /** Format CSV kanonis: sama untuk ekspor, template, dan impor. */
+    private const CSV_HEADERS = [
+        'employee_code',
+        'full_name',
+        'email',
+        'phone',
+        'gender',
+        'birth_date',
+        'hire_date',
+        'department',
+        'position',
+        'employment_status',
+        'salary',
+        'address',
+    ];
+
     public function __construct(private PDO $pdo)
     {
     }
@@ -497,20 +513,9 @@ final class EmployeeController
             exit;
         }
 
-        fputcsv($output, [
-            'Kode Karyawan',
-            'Nama Lengkap',
-            'Email',
-            'Telepon',
-            'Jenis Kelamin',
-            'Tanggal Lahir',
-            'Tanggal Masuk',
-            'Departemen',
-            'Jabatan',
-            'Status',
-            'Gaji',
-            'Alamat',
-        ], ',', '"', '');
+        // Header dan nilai sama persis dengan format impor agar berkas
+        // hasil ekspor bisa diimpor kembali (round-trip).
+        fputcsv($output, self::CSV_HEADERS, ',', '"', '');
 
         foreach ($employees as $employee) {
             $row = [
@@ -523,7 +528,7 @@ final class EmployeeController
                 $employee['hire_date'],
                 $employee['department_name'],
                 $employee['position_name'],
-                statusLabel((string) $employee['employment_status']),
+                $employee['employment_status'],
                 $employee['salary'],
                 $employee['address'],
             ];
@@ -564,20 +569,7 @@ final class EmployeeController
             exit;
         }
 
-        fputcsv($output, [
-            'employee_code',
-            'full_name',
-            'email',
-            'phone',
-            'gender',
-            'birth_date',
-            'hire_date',
-            'department',
-            'position',
-            'employment_status',
-            'salary',
-            'address',
-        ], ',', '"', '');
+        fputcsv($output, self::CSV_HEADERS, ',', '"', '');
 
         fputcsv($output, [
             'EMP-0005',
@@ -636,20 +628,12 @@ final class EmployeeController
             $this->redirectTo('employees');
         }
 
-        $expectedHeaders = [
-            'employee_code',
-            'full_name',
-            'email',
-            'phone',
-            'gender',
-            'birth_date',
-            'hire_date',
-            'department',
-            'position',
-            'employment_status',
-            'salary',
-            'address',
-        ];
+        $expectedHeaders = self::CSV_HEADERS;
+
+        // Opsi eksplisit: buat departemen/jabatan yang belum ada.
+        // Default mati = perilaku lama menolak master data tak dikenal.
+        $createMissingMasterData =
+            ($_POST['create_missing_master_data'] ?? '') === '1';
 
         $headers = fgetcsv($handle, 0, ',', '"', '');
 
@@ -672,6 +656,8 @@ final class EmployeeController
 
         $rows = [];
         $errors = [];
+        $unknownDepartments = [];
+        $unknownPositions = [];
         $seenCodes = [];
         $seenEmails = [];
         $line = 1;
@@ -747,7 +733,15 @@ final class EmployeeController
             $row = array_combine($expectedHeaders, $data);
 
             foreach ($row as $key => $value) {
-                $row[$key] = trim((string) ($value ?? ''));
+                $value = trim((string) ($value ?? ''));
+
+                // Balikkan netralisasi formula saat ekspor ("'=..."),
+                // supaya nilai asli pulih pada round-trip.
+                if (preg_match("/^'[\t\r\n ]*[=+\-@]/", $value)) {
+                    $value = substr($value, 1);
+                }
+
+                $row[$key] = $value;
             }
 
             $code = $row['employee_code'];
@@ -799,30 +793,36 @@ final class EmployeeController
             }
 
             $departmentKey = mb_strtolower($departmentName);
+            $departmentId = $departmentMap[$departmentKey] ?? null;
 
-            if (
-                $departmentName === ''
-                || !isset($departmentMap[$departmentKey])
-            ) {
-                $errors[] = "Baris {$line}: departemen '{$departmentName}' tidak ditemukan.";
+            if ($departmentName === '' || mb_strlen($departmentName) > 100) {
+                $errors[] = "Baris {$line}: departemen wajib diisi, "
+                    . 'maksimal 100 karakter.';
                 $departmentId = null;
-            } else {
-                $departmentId = $departmentMap[$departmentKey];
+            } elseif ($departmentId === null) {
+                $unknownDepartments[$departmentKey] ??= $departmentName;
             }
 
             $positionKey = mb_strtolower(
                 $departmentName . '|' . $positionName
             );
+            $positionId = null;
 
-            if (
-                $departmentId === null
-                || !isset($positionMap[$positionKey])
-                || $positionMap[$positionKey]['department_id'] !== $departmentId
+            if ($positionName === '' || mb_strlen($positionName) > 100) {
+                $errors[] = "Baris {$line}: jabatan wajib diisi, "
+                    . 'maksimal 100 karakter.';
+            } elseif (
+                isset($positionMap[$positionKey])
+                && (
+                    $departmentId === null
+                    || $positionMap[$positionKey]['department_id']
+                        === $departmentId
+                )
             ) {
-                $errors[] = "Baris {$line}: jabatan tidak ditemukan pada departemen tersebut.";
-                $positionId = null;
-            } else {
                 $positionId = $positionMap[$positionKey]['id'];
+            } else {
+                $unknownPositions[$positionKey] ??=
+                    $departmentName . ' / ' . $positionName;
             }
 
             if (!in_array($status, $allowedStatuses, true)) {
@@ -895,11 +895,56 @@ final class EmployeeController
             $errors[] = 'Tidak ditemukan baris data untuk diimpor.';
         }
 
-        if ($errors) {
-            $message = 'Import dibatalkan: '
-                . implode(' ', array_slice($errors, 0, 8));
+        $missingMasterData = !$createMissingMasterData
+            && ($unknownDepartments !== [] || $unknownPositions !== []);
 
-            $this->flash($message);
+        if ($errors || $missingMasterData) {
+            $parts = [];
+
+            if ($errors) {
+                $parts[] = count($errors) . ' kesalahan validasi: '
+                    . implode(' ', array_slice($errors, 0, 12))
+                    . (count($errors) > 12
+                        ? ' (dan ' . (count($errors) - 12)
+                            . ' kesalahan lain)'
+                        : '');
+            }
+
+            if ($missingMasterData) {
+                if ($unknownDepartments !== []) {
+                    $parts[] = 'Departemen belum ada: '
+                        . implode(', ', array_slice(
+                            array_values($unknownDepartments),
+                            0,
+                            30
+                        ))
+                        . (count($unknownDepartments) > 30
+                            ? ' (dan ' . (count($unknownDepartments) - 30)
+                                . ' lain)'
+                            : '')
+                        . '.';
+                }
+
+                if ($unknownPositions !== []) {
+                    $parts[] = 'Jabatan belum ada: '
+                        . implode(', ', array_slice(
+                            array_values($unknownPositions),
+                            0,
+                            30
+                        ))
+                        . (count($unknownPositions) > 30
+                            ? ' (dan ' . (count($unknownPositions) - 30)
+                                . ' lain)'
+                            : '')
+                        . '.';
+                }
+
+                $parts[] = 'Buat master data itu dulu, atau centang '
+                    . '"Buat departemen/jabatan yang belum ada" '
+                    . 'lalu impor lagi.';
+            }
+
+            $this->flash('Import dibatalkan. ' . implode(' ', $parts));
             $this->redirectTo('employees');
         }
 
@@ -937,8 +982,58 @@ final class EmployeeController
             )'
         );
 
+        $createdDepartments = [];
+        $createdPositions = [];
+
         try {
             $this->pdo->beginTransaction();
+
+            if ($createMissingMasterData) {
+                $insertDepartment = $this->pdo->prepare(
+                    'INSERT INTO departments (name) VALUES (:name)'
+                );
+                $insertPosition = $this->pdo->prepare(
+                    'INSERT INTO positions (department_id, name)
+                     VALUES (:department_id, :name)'
+                );
+
+                foreach ($rows as &$row) {
+                    $departmentKey = mb_strtolower($row['department']);
+
+                    if (!isset($departmentMap[$departmentKey])) {
+                        $insertDepartment->execute([
+                            'name' => $row['department'],
+                        ]);
+                        $departmentMap[$departmentKey] =
+                            (int) $this->pdo->lastInsertId();
+                        $createdDepartments[] = $row['department'];
+                    }
+
+                    $row['_department_id'] =
+                        $departmentMap[$departmentKey];
+
+                    $positionKey = mb_strtolower(
+                        $row['department'] . '|' . $row['position']
+                    );
+
+                    if (!isset($positionMap[$positionKey])) {
+                        $insertPosition->execute([
+                            'department_id' => $row['_department_id'],
+                            'name' => $row['position'],
+                        ]);
+                        $positionMap[$positionKey] = [
+                            'id' => (int) $this->pdo->lastInsertId(),
+                            'department_id' => $row['_department_id'],
+                        ];
+                        $createdPositions[] =
+                            $row['department'] . ' / ' . $row['position'];
+                    }
+
+                    $row['_position_id'] =
+                        $positionMap[$positionKey]['id'];
+                }
+                unset($row);
+            }
 
             foreach ($rows as $row) {
                 $insert->execute([
@@ -959,9 +1054,20 @@ final class EmployeeController
 
             $this->pdo->commit();
 
-            $this->flash(
-                count($rows) . ' data karyawan berhasil diimpor.'
-            );
+            $message = count($rows)
+                . ' data karyawan berhasil diimpor.';
+
+            if ($createdDepartments !== []) {
+                $message .= ' Departemen baru dibuat: '
+                    . implode(', ', $createdDepartments) . '.';
+            }
+
+            if ($createdPositions !== []) {
+                $message .= ' Jabatan baru dibuat: '
+                    . implode(', ', $createdPositions) . '.';
+            }
+
+            $this->flash($message);
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

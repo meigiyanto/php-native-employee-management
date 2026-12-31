@@ -68,7 +68,8 @@ if (!empty($filters['employment_status'])) {
 
         <p class="text-secondary">
             Unggah file CSV maksimal 5 MB dengan jumlah maksimal
-            500 baris data.
+            500 baris data. Formatnya sama dengan hasil Ekspor CSV,
+            jadi berkas ekspor bisa diedit lalu diimpor kembali.
         </p>
 
         <p class="small">
@@ -88,6 +89,26 @@ if (!empty($filters['employment_status'])) {
                 name="csrf_token"
                 value="<?= e(csrfToken()) ?>"
             >
+
+            <div class="form-check mb-3">
+                <input
+                    type="checkbox"
+                    id="create_missing_master_data"
+                    name="create_missing_master_data"
+                    value="1"
+                    class="form-check-input"
+                >
+                <label
+                    for="create_missing_master_data"
+                    class="form-check-label"
+                >
+                    Buat departemen/jabatan yang belum ada
+                </label>
+                <div class="form-text">
+                    Tanpa centang ini, impor dibatalkan bila ada
+                    departemen atau jabatan yang belum terdaftar.
+                </div>
+            </div>
 
             <div class="row g-3 align-items-end">
                 <div class="col-md-10">
