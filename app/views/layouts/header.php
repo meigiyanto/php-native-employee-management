@@ -25,7 +25,7 @@ $bodyClass = $bodyClass ?? 'bg-light';
                         <a class="nav-link" href="index.php?page=employees">Karyawan</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="index.php?page=departments">Depatemen</a>
+                        <a class="nav-link" href="index.php?page=departments">Departemen</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="index.php?page=positions">Jabatan</a>
